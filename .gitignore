@@ -14,3 +14,57 @@ repos/*
 # ponytail: retain retired editor checkouts as ignored local backups.
 /home/dotfiles/emacs.d/
 /home/dotfiles/nvim.lua/
+
+# Herdr runtime state, bookkeeping, and caches.
+/home/dotfiles/herdr-app/data/
+/home/dotfiles/herdr-app/graft/.cache/
+/home/dotfiles/herdr-app/layouts/.state/
+/home/dotfiles/herdr-app/mission-control/
+/home/dotfiles/herdr-app/telemetry/
+/home/dotfiles/herdr-app/installed.json
+/home/dotfiles/herdr-app/seen.json
+/home/dotfiles/herdr-app/shared.json
+/home/dotfiles/herdr-app/view.json
+/home/dotfiles/herdr-app/window.json
+/home/dotfiles/herdr-app/windows.json
+/home/dotfiles/herdr-app/update-notes.json
+/home/dotfiles/herdr-app/update-notes-cache.md
+/home/dotfiles/herdr-app/update-notes-media/
+/home/dotfiles/herdr-app/*.sock
+/home/dotfiles/herdr-app/*.error
+
+# Herdr rewrites its manual and editor helpers.
+/home/dotfiles/herdr-app/AGENTS.md
+/home/dotfiles/herdr-app/**/*.d.ts
+/home/dotfiles/herdr-app/**/jsconfig.json
+
+# App-managed resources; keep custom layouts, themes, and mods visible.
+/home/dotfiles/herdr-app/frame/
+/home/dotfiles/herdr-app/icons/
+/home/dotfiles/herdr-app/layouts/main.json
+/home/dotfiles/herdr-app/layouts/terminals.json
+/home/dotfiles/herdr-app/layouts/win98.json
+/home/dotfiles/herdr-app/layouts/win98.svg
+/home/dotfiles/herdr-app/themes/atom-one-dark.json
+/home/dotfiles/herdr-app/themes/win98.json
+/home/dotfiles/herdr-app/mods/agents/
+/home/dotfiles/herdr-app/mods/changes/
+/home/dotfiles/herdr-app/mods/confirm/
+/home/dotfiles/herdr-app/mods/files/
+/home/dotfiles/herdr-app/mods/help/
+/home/dotfiles/herdr-app/mods/machine-add/
+/home/dotfiles/herdr-app/mods/menu/
+/home/dotfiles/herdr-app/mods/new-menu/
+/home/dotfiles/herdr-app/mods/pane/
+/home/dotfiles/herdr-app/mods/peek/
+/home/dotfiles/herdr-app/mods/picker/
+/home/dotfiles/herdr-app/mods/prompt/
+/home/dotfiles/herdr-app/mods/spaces/
+/home/dotfiles/herdr-app/mods/tabs/
+/home/dotfiles/herdr-app/mods/terminals-bar/
+/home/dotfiles/herdr-app/mods/terminals-pane/
+/home/dotfiles/herdr-app/mods/toast/
+/home/dotfiles/herdr-app/mods/win98/
+/home/dotfiles/herdr-app/mods/workspace-chrome/
+/home/dotfiles/herdr-app/mods/workspace-status/
+/home/dotfiles/herdr-app/mods/worktree/
