@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 300" data-view="mission-control-classic">
+  <rect width="480" height="300" rx="8" fill="#101114"/>
+  <path d="M94 0v300M94 25h386M0 263h94" stroke="#2a2d33"/>
+  <rect x="104" y="7" width="86" height="12" rx="4" fill="#25282d"/><rect x="199" y="10" width="40" height="4" rx="2" fill="#6b7079"/>
+  <g fill="#91969f" data-region="source-buttons"><rect data-source="jira" x="250" y="8" width="10" height="10" rx="3"/><rect data-source="github" x="264" y="8" width="10" height="10" rx="3"/><rect data-source="pulls" x="278" y="8" width="10" height="10" rx="3"/><rect data-source="gitlab" x="292" y="8" width="10" height="10" rx="3"/><rect data-source="merges" x="306" y="8" width="10" height="10" rx="3"/><rect data-source="sessions" x="320" y="8" width="10" height="10" rx="3"/><rect data-source="control-panel" x="334" y="8" width="10" height="10" rx="3"/></g>
+  <g fill="#91969f"><rect x="12" y="32" width="32" height="4" rx="2"/><rect x="12" y="123" width="29" height="4" rx="2"/><rect x="12" y="274" width="43" height="4" rx="2"/><rect x="12" y="286" width="54" height="4" rx="2"/></g>
+  <rect x="7" y="47" width="80" height="15" rx="4" fill="#25282d"/>
+  <g fill="#6b7079"><rect x="26" y="53" width="48" height="3" rx="1"/><rect x="26" y="75" width="37" height="3" rx="1"/><rect x="26" y="97" width="51" height="3" rx="1"/></g>
+  <g fill="#89b4fa"><rect x="12" y="51" width="7" height="7" rx="2"/><rect x="12" y="73" width="7" height="7" rx="2"/><rect x="12" y="95" width="7" height="7" rx="2"/></g>
+  <g fill="#91969f"><rect x="26" y="144" width="49" height="4" rx="2"/><rect x="26" y="182" width="43" height="4" rx="2"/><rect x="26" y="220" width="51" height="4" rx="2"/></g>
+  <g fill="#6b7079"><rect x="26" y="154" width="47" height="2" rx="1"/><rect x="26" y="160" width="35" height="2" rx="1"/><rect x="26" y="192" width="44" height="2" rx="1"/><rect x="26" y="198" width="36" height="2" rx="1"/><rect x="26" y="230" width="46" height="2" rx="1"/><rect x="26" y="236" width="33" height="2" rx="1"/></g>
+  <g fill="#89b4fa"><circle cx="16" cy="146" r="4"/><circle cx="16" cy="184" r="4"/><circle cx="16" cy="222" r="4"/></g>
+  <rect x="102" y="33" width="178" height="251" rx="6" fill="#17191d" stroke="#89b4fa"/><rect x="288" y="33" width="184" height="251" rx="6" fill="#17191d" stroke="#2a2d33"/>
+  <path d="M102 53h178M288 53h184" stroke="#2a2d33"/>
+  <g fill="#91969f"><rect x="112" y="42" width="58" height="4" rx="2"/><rect x="298" y="42" width="60" height="4" rx="2"/><rect x="112" y="68" width="142" height="4" rx="2"/><rect x="112" y="80" width="115" height="4" rx="2"/><rect x="123" y="92" width="134" height="4" rx="2"/><rect x="123" y="104" width="107" height="4" rx="2"/><rect x="112" y="131" width="139" height="4" rx="2"/><rect x="123" y="143" width="125" height="4" rx="2"/><rect x="123" y="155" width="134" height="4" rx="2"/><rect x="298" y="68" width="151" height="4" rx="2"/><rect x="298" y="80" width="132" height="4" rx="2"/><rect x="309" y="92" width="143" height="4" rx="2"/><rect x="309" y="104" width="119" height="4" rx="2"/><rect x="298" y="143" width="143" height="4" rx="2"/><rect x="309" y="155" width="125" height="4" rx="2"/></g>
+  <g fill="#7bb393"><rect x="112" y="183" width="121" height="4" rx="2"/><rect x="123" y="195" width="139" height="4" rx="2"/><rect x="298" y="183" width="131" height="4" rx="2"/><rect x="309" y="195" width="124" height="4" rx="2"/></g>
+  <rect x="112" y="250" width="158" height="23" rx="4" fill="#25282d"/><rect x="298" y="250" width="164" height="23" rx="4" fill="#25282d"/>
+  <g fill="#6b7079"><rect x="120" y="259" width="69" height="3" rx="1"/><rect x="306" y="259" width="69" height="3" rx="1"/></g>
+</svg>
