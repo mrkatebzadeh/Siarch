@@ -6334,14 +6334,19 @@ var MissionControlTabs = class extends View {
     if (path) return wrap.child((program2.tint ? svg2(path).text_color(program2.color || t.muted) : image2(path)).size(14).flex_none());
     return wrap.child(icon(MOD, primary?.agent ? "agent" : primary?.mod ? "panel" : "folder", 14).text_color(t.dim));
   }
-  tabItem(tab, index3, { t, space, machine: machine2, primaries }) {
+  tabItem(tab, index3, { t, space, machine: machine2, primaries, workingTabs }) {
     const primary = primaries.get(tab.id) || null, l = this.labelFor(tab, machine2, primary), status = STATUS[tab.status] ? tab.status : null, name2 = l.text || String(index3 + 1);
     const tip = [l.full || name2, status ? STATUS[status] : null, tab.zoomed ? "Zoomed pane" : null, tab.settled ? "Settled · still running" : null, l.mode === "manual" ? "Named by you" : l.mode === "auto" ? "Automatic name" : null].filter(Boolean).join("\n");
     const closeAt = this.closing.get(tab.id), now3 = Date.now(), closing = Boolean(closeAt && now3 - closeAt >= 0 && now3 - closeAt < TIMING.closeMs);
-    let body = h_flex4().id("tab-body-" + tab.id).h(28).px(9).gap(6).items_center().rounded(7).border(1).text_size(12.5).border_color(tab.active ? t.border : t.chrome).bg(tab.active ? t.raised : t.chrome).text_color(tab.active ? t.foreground : tab.settled ? t.dim : t.muted).hover((s) => s.bg(t.hover)).on_mouse_down("left", (event, cx) => {
+    const pulse = status === "blocked" ? t.blocked : (status === "working" || workingTabs.has(tab.id)) ? t.working : null;
+    let body = h_flex4().id("tab-body-" + tab.id).relative().h(28).px(9).gap(6).items_center().rounded(7).border(1).text_size(12.5).border_color(tab.active ? t.border : t.chrome).bg(tab.active ? t.raised : t.chrome).text_color(tab.active ? t.foreground : tab.settled ? t.dim : t.muted).hover((s) => s.bg(t.hover)).on_mouse_down("left", (event, cx) => {
       cx.stop_propagation();
       this.pressTab(tab, space, event);
-    }).on_mouse_up("left", () => this.releaseTab(tab, space)).child(this.tabIcon(tab, primary, t)).child(div4().id("tab-label-" + tab.id).max_w(NAME_LIMITS.displayPx).truncate().child(name2)).when(tab.zoomed === true, (el) => el.child(icon(MOD, "layout", 11).text_color(t.dim))).when(Boolean(status), (el) => el.child(statusMark("tab-status-" + tab.id, status, t)));
+    }).on_mouse_up("left", () => this.releaseTab(tab, space))
+      .when(Boolean(pulse), (el) => el.child(div4()
+        .id("tab-pulse-" + tab.id).absolute().inset(1).rounded(6).bg(pulse)
+        .loop("opacity", { from: 0.10, to: 0.38, period: 2400 })))
+      .child(this.tabIcon(tab, primary, t)).child(div4().id("tab-label-" + tab.id).max_w(NAME_LIMITS.displayPx).truncate().child(name2)).when(tab.zoomed === true, (el) => el.child(icon(MOD, "layout", 11).text_color(t.dim))).when(Boolean(status), (el) => el.child(statusMark("tab-status-" + tab.id, status, t)));
     if (tab.active) {
       let close = div4().id("tab-close-" + tab.id).size(16).flex_none().flex().items_center().justify_center().rounded(4).text_color(t.dim).role("button").tooltip("Close tab").accessibility_label("Close tab " + name2).on_mouse_down("left", (_e, cx) => {
         cx.stop_propagation();
@@ -6380,7 +6385,8 @@ var MissionControlTabs = class extends View {
     } catch {
     }
     this.pickRequest(cx);
-    const ctx = { t, space, machine: machine2, primaries: primaryPanes(tabs, herdr.panes() || []) }, previews = this.previews(), panel = renderPanelToggle(MOD, contract, { onToggle: () => this.togglePanel() });
+    const workingTabs = new Set(herdr.agents().filter((agent) => agent.space === space?.id && agent.status === "working").map((agent) => agent.tab));
+    const ctx = { t, space, machine: machine2, primaries: primaryPanes(tabs, herdr.panes() || []), workingTabs }, previews = this.previews(), panel = renderPanelToggle(MOD, contract, { onToggle: () => this.togglePanel() });
     const quick = renderSourceButtons(MOD, contract, { hidden: hiddenSources(herdr.shared), onPick: (id2, shown) => shown ? this.togglePanel() : this.openSource(id2) });
     const plus = iconButton(MOD, "mc-new", "plus", space ? `New agent or terminal in ${space.name || "this space"}` : "Select a space to start an agent", () => this.openMenu(space), { disabled: !space, size: 26 });
     return h_flex4().id("mc-tabs").size_full().min_w(0).pl(lightsPadding({ win: w, tree, zoom })).pr(8).gap(4).items_center().bg(t.chrome).border_b(1).border_color(t.border).text_color(t.foreground).on_size_change((size, eventCx) => {

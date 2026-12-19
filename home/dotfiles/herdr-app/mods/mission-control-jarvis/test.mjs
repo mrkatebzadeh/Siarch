@@ -44,11 +44,12 @@ assert.match(plannerSection, /run\("terminal\.peek", \{ terminal: address \}\)/)
 assert.doesNotMatch(plannerSection, /run\("agent\.focus", \{ terminal: address \}\)/);
 assert.match(plannerSection, /\.child\("OPEN"\)/);
 
-const agentsSection = source.match(/  agentsSection\(s\) \{[\s\S]*?\n  \}/)?.[0] || "";
+const agentsSection = source.match(/  agentsSection\(\) \{[\s\S]*?\n  \}/)?.[0] || "";
 assert.match(agentsSection, /const collapsed = Boolean\(this\.prefs\(\)\.agentsCollapsed\)/);
 assert.match(agentsSection, /this\.setPrefs\(\{ agentsCollapsed: !collapsed \}\)/);
 assert.match(agentsSection, /collapsed \? "SHOW AGENTS" : "HIDE AGENTS"/);
-assert.match(agentsSection, /v_flex\(\)\.gap\(8\)\.child\(bar\)\.child\(legend\)\.child\(toggle\)/);
+assert.match(agentsSection, /v_flex\(\)\.gap\(8\)\.child\(toggle\)/);
+assert.match(source, /\.when\(full, el => el\.child\(this\.agentsSection\(\)\)\)/);
 assert.match(agentsSection, /\.when\(!collapsed/);
 
 assert.equal(validateTask("  Fix the failing test  "), "Fix the failing test");
@@ -95,6 +96,22 @@ const circlePath = Function("PathBuilder", `${definition("circlePath")}; return 
 const circle = circlePath(82, 32, 5);
 assert.deepEqual(circle.points.map((point) => point.slice(0, 2)), [[73, 41], [41, 73], [9, 41], [41, 9]]);
 
+const reactorRings = Function(`${definition("reactorRings")}; return reactorRings;`)();
+const spaces = [{ id: "a", tabs: [{ id: "a1", status: "done" }, { id: "a2", status: "idle" }, { id: "shell", status: null }] },
+  { id: "empty", tabs: [] }, { id: "b", tabs: [{ id: "b1", status: "idle" }] }];
+const agents = [{ tab: "a1", status: "working" }, { tab: "b1", status: "working" }, { tab: "b1", status: "blocked" }];
+assert.deepEqual(reactorRings(spaces, agents), [{ id: "a", tabs: ["working", "idle"] }, { id: "b", tabs: ["blocked"] }]);
+assert.deepEqual(reactorRings(spaces, [{ tab: "a2", status: "done" }, { tab: "a2", status: "idle" }])[0].tabs, ["done", "done"]);
+spaces[0].tabs.push({ id: "a3", status: "working" });
+assert.deepEqual(reactorRings(spaces, agents)[0].tabs, ["working", "idle", "working"]);
+spaces[2].tabs = [];
+assert.deepEqual(reactorRings(spaces, agents).map(ring => ring.id), ["a"]);
+const reactorSegmentSvg = Function(`${definition("reactorSegmentSvg")}; return reactorSegmentSvg;`)();
+const quarter = reactorSegmentSvg(4, 0, 5);
+const [, x1, y1, x2, y2] = quarter.match(/M ([\d.]+) ([\d.]+) A 46 46 0 0 1 ([\d.]+) ([\d.]+)/).map(Number);
+assert.ok(x1 > 50 && y1 < 5 && x2 > 95 && y2 < 50);
+assert.notEqual(reactorSegmentSvg(4, 0, 5), reactorSegmentSvg(5, 0, 5));
+
 const parseSystemUsage = Function(`${definition("parseSystemUsage")}; return parseSystemUsage;`)();
 assert.deepEqual(parseSystemUsage("CPU usage: 7.7% user, 12.92% sys, 80.0% idle\nPhysMem: 7403M used (1375M wired, 2821M compressor), 231M unused", "Darwin"), { cpu: 20, memory: 97 });
 
@@ -105,6 +122,21 @@ assert.equal(quotaColor(20), "yellow");
 assert.equal(quotaColor(80), "yellow");
 assert.equal(quotaColor(80.01), "green");
 
+const quotaMethod = source.match(/  quotaGauge\([\s\S]*?\n  \}/)?.[0];
+const element = new Proxy({}, { get: (_target, key) => key === "when"
+  ? (condition, draw) => condition ? draw(element) : element
+  : () => element });
+const quotaView = Function("el", "quotaColor", `
+  const h_flex = () => el, v_flex = h_flex, div = h_flex, svg = h_flex;
+  const asset = name => name, quotaWindow = () => "", quotaReset = () => "";
+  const C = { line: "track" }, HEAD = "head", MONO = "mono";
+  return { ${quotaMethod} };
+`)(element, quotaColor);
+const fractions = [];
+quotaView.arc = (_size, _radius, fraction) => { fractions.push(fraction); return element; };
+assert.equal(quotaView.quotaGauge({ usedPercent: 25 }, "PRIMARY"), element);
+assert.deepEqual(fractions, [1, 0.75]);
+
 const gauge = source.match(/  resourceGauge\([\s\S]*?\n  \}/)?.[0] || "";
 assert.match(gauge, /asset\("ring-dash"\).*spin\(24000\)/);
 assert.match(gauge, /asset\("ring-dots-counter"\).*spin\(24000\)/);
@@ -114,3 +146,20 @@ assert.match(counterRing, /<circle cx="100" cy="100" r="96"[^>]*stroke-width="3"
 assert.match(counterRing, /scale\(-1 1\)/);
 assert.match(counterRing, /cx="196" cy="100"/);
 assert.match(source, /return this\.section\("sec-activity", "ChatGPT"/);
+
+const watchAgentsMethod = source.match(/  watchAgents\([\s\S]*?\n  \}/)?.[0];
+const agent = { address: "t1", space_name: "Doom" };
+const liveAgents = [agent];
+const voice = Function("agents", "listNames", `return { ${watchAgentsMethod} };`)(() => liveAgents, names => names.join(", "));
+const announcements = [];
+voice.lastStatus = null;
+voice.speak = (_cx, text) => announcements.push(text);
+for (const status of ["working", "done", "idle", "blocked", "blocked", "working", "done"]) {
+  agent.status = status;
+  voice.watchAgents(null);
+}
+assert.deepEqual(announcements, ["Doom needs your input."]);
+liveAgents.push({ address: "t2", space_name: "New agent", status: "blocked" });
+voice.watchAgents(null);
+voice.watchAgents(null);
+assert.deepEqual(announcements, ["Doom needs your input.", "New agent needs your input."]);

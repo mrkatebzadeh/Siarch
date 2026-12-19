@@ -128,7 +128,7 @@
                   },
                   "header": {
                     "content": {
-                      "mod": "pane"
+                      "mod": "mission-control-pane"
                     },
                     "height": 30,
                     "position": "top",

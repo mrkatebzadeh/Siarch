@@ -1917,28 +1917,32 @@ var MissionControlSpaces = class extends View {
   footer() {
     return v_flex3().id("spaces-footer").size_full().px(8).pt(4).pb(8).text_size(12).bg(colors().chrome).border_t(1).border_color(colors().border).child(this.action("settings", "settings", "Settings", () => herdr.run("app.settings"), { height: 28 })).child(this.action("add-machine", "plus", "Add machine", () => herdr.run("mod.open", { name: "machine-add" }), { height: 28 }));
   }
-  row(space) {
+  row(space, workingSpaces) {
     const t = colors(), first = Array.from((space.name || "").trim())[0], initial = first && /[A-Za-z0-9]/.test(first) ? first.toUpperCase() : null;
-    return h_flex3().id("space-" + space.id).h(30).px(7).gap(7).items_center().rounded(5).bg(space.active ? t.selected : "#00000000").cursor_pointer().hover((s) => s.bg(t.hover)).tooltip([space.name, space.branch, space.machine || "This Mac"].filter(Boolean).join(" · ")).role("button").accessibility_label(space.name).on_hover((over, cx) => {
+    const pulse = space.status === "blocked" ? t.blocked : (space.status === "working" || workingSpaces.has(space.id)) ? t.working : null;
+    return h_flex3().id("space-" + space.id).relative().h(30).px(7).gap(7).items_center().rounded(5).bg(space.active ? t.selected : "#00000000").cursor_pointer().hover((s) => s.bg(t.hover)).tooltip([space.name, space.branch, space.machine || "This Mac"].filter(Boolean).join(" · ")).role("button").accessibility_label(space.name).on_hover((over, cx) => {
       this.hovered = over ? space.id : null;
       cx.notify();
     }).on_click(() => herdr.run("space.select", { id: space.id })).on_mouse_down("right", (_e, cx) => {
       cx.stop_propagation();
       this.menu(space);
-    }).child(div3().size(18).rounded(5).bg(t.raised).text_color(t.accent).text_size(10).font_semibold().flex().items_center().justify_center().child(initial || icon(MOD, "folder", 12))).child(div3().flex_1().min_w(0).truncate().text_color(space.active ? t.foreground : t.muted).child(space.name)).when(Boolean(space.status), (e) => e.child(statusDot(space.status))).child(iconButton(MOD, "space-more-" + space.id, "more", "Space menu", () => this.menu(space), { size: 24 }));
+    }).when(Boolean(pulse), (e) => e.child(div3().id("space-pulse-" + space.id).absolute().inset(1).rounded(4).bg(pulse)
+      .loop("opacity", { from: 0.10, to: 0.38, period: 2400 })))
+      .child(div3().size(18).rounded(5).bg(t.raised).text_color(t.accent).text_size(10).font_semibold().flex().items_center().justify_center().child(initial || icon(MOD, "folder", 12))).child(div3().flex_1().min_w(0).truncate().text_color(space.active ? t.foreground : t.muted).child(space.name)).when(Boolean(space.status), (e) => e.child(statusDot(space.status))).child(iconButton(MOD, "space-more-" + space.id, "more", "Space menu", () => this.menu(space), { size: 24 }));
   }
   render(cx) {
     if (this.dialog) return this.dialog.render(cx);
     if (this.role === "footer") return this.footer();
     if (this.role === "context") return this.context(cx);
     const t = colors(), s = state(), all = herdr.spaces(), groups = groupSpaces(all, { query: s.query, collapsed: s.groups });
+    const workingSpaces = new Set(herdr.agents().filter((a) => a.status === "working").map((a) => a.space));
     return v_flex3().id("spaces-list").size_full().min_h(0).bg(t.chrome).text_size(12).child(sectionHeader(MOD, "spaces", "Spaces", all.length, { collapsed: s.collapsed, toggle: () => editState((s2) => {
       s2.collapsed = !s2.collapsed;
     }), actions: [iconButton(MOD, "new-space", "plus", "New space", () => herdr.run("space.new"))] })).when(!s.collapsed, (e) => e.child(div3().px(10).pb(8).child(searchInput(MOD, "space-search", this.search))).child(v_flex3().id("space-groups").flex_1().min_h(0).px(7).pb(6).gap(5).overflow_y_scrollbar().children(groups.map((group) => {
       const machine2 = herdr.machines().find((m) => m.name === group.machine), offline = machine2?.layout === "unavailable";
       return v_flex3().gap(2).child(h_flex3().id("machine-" + group.key).h(25).px(3).gap(5).items_center().cursor_pointer().on_click(() => editState((s2) => {
         s2.groups = { ...s2.groups, [group.key]: !s2.groups[group.key] };
-      })).child(icon(MOD, group.collapsed ? "chevron-right" : "chevron-down", 11).text_color(t.dim)).child(label(group.label, { muted: true, size: 10 })).child(label(offline ? "Offline" : String(group.spaces.length), { muted: true, size: 10 }))).when(!group.collapsed, (e2) => e2.children(group.spaces.map((space) => this.row(space))));
+      })).child(icon(MOD, group.collapsed ? "chevron-right" : "chevron-down", 11).text_color(t.dim)).child(label(group.label, { muted: true, size: 10 })).child(label(offline ? "Offline" : String(group.spaces.length), { muted: true, size: 10 }))).when(!group.collapsed, (e2) => e2.children(group.spaces.map((space) => this.row(space, workingSpaces))));
     })))).when(!s.collapsed && !groups.length, (e) => e.child(div3().p(12).text_color(t.dim).child("No matching spaces.")));
   }
   close() {

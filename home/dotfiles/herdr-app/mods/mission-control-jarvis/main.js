@@ -2,12 +2,12 @@
 // It reads Mission Control's config through backend.mjs and never writes it.
 import { View, div, svg, image, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex, Textarea, TextareaState } from "gpui-base";
-import { exec, agents, spaces, focused, knownAgents, notify, appHome, shared, setShared, run, props, nextCommand, openOverlay, closeOverlay } from "herdr";
+import { exec, agents, spaces, focused, knownAgents, notify, appHome, shared, setShared, run, props, nextCommand, openOverlay, closeOverlay, checking, theme } from "herdr";
+import { mkdir, writeFile } from "fs/promises";
 
 const MOD = "mission-control-jarvis";
 const PREFS = "mission-control-jarvis-v1";
 const ICONS = "mission-control-spaces-icons-v1";
-const VOICE = "bm_ultron";
 const REFRESH_MS = 3 * 60 * 1000;
 const CPU_REFRESH_MS = 15 * 1000;
 const PLANNER_NAME = "jarvis-planner";
@@ -39,19 +39,51 @@ const PALETTES = {
     gold: "#e69f00", red: "#d08770", green: "#ebcb8b", violet: "#212e27",
     sel: "#18231c", well: "#1c211e", core: "#161f19", ring: "#666b75", coreAlert: "#d08770", ringAlert: "#d08770", doneBar: "#ebcb8b" },
 };
-const C = { ...PALETTES.doom };
+const FLOCKBOOK = {
+  ...PALETTES.doom,
+  bg: "#1c1c1c", panel: "#202020", panel2: "#262626", line: "#363636", line2: "#383838",
+  cyan: "#ededed", cyanDim: "#9a9a9a", text: "#ededed", muted: "#9a9a9a", dim: "#707070",
+  violet: "#9a9a9a", sel: "#383838", well: "#202020", core: "#262626", ring: "#363636",
+};
+const C = { ...PALETTES.doom, flat: false };
 const PR_ACTIONS = {
   review: { title: "Review", text: ["Review pull request", "Review the changes and report findings without posting a review."] },
   addressComments: { title: "Address comments", text: ["Address review comments", "Inspect unresolved review threads and implement the required local code fixes without replying to or resolving threads."] },
   fixChecks: { title: "Fix checks", text: ["Fix failing checks", "Investigate the reported failing checks and implement local code fixes without changing check status."] },
 };
-const status = (k) => ({ working: C.cyan, blocked: C.red, done: C.green, idle: C.dim })[k];
+const status = (k) => ({ working: C.flat ? PALETTES.doom.cyan : C.cyan, blocked: C.red, done: C.green, idle: C.dim })[k];
 const HEAD = "Orbitron";
 const DAYS = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
 const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 const MONO = "JetBrains Mono";
 
 const asset = (name) => `mods/${MOD}/assets/${name}.svg`;
+const reactorCache = `data/${MOD}/reactor-v1`;
+const reactorAssets = new Map();
+
+const reactorRings = (allSpaces, allAgents) => {
+  const priority = { idle: 1, done: 2, working: 3, blocked: 4 };
+  const strongest = (a, b) => (priority[a] ?? 0) >= (priority[b] ?? 0) ? a : b;
+  const byTab = new Map();
+  for (const agent of allAgents) {
+    if (!agent.tab) continue;
+    byTab.set(agent.tab, strongest(byTab.get(agent.tab), agent.status));
+  }
+  return allSpaces.flatMap(space => {
+    const tabs = space.tabs.flatMap(tab => {
+      const state = strongest(tab.status, byTab.get(tab.id));
+      return state ? [state] : [];
+    });
+    return tabs.length ? [{ id: space.id, tabs }] : [];
+  });
+};
+
+const reactorSegmentSvg = (count, index, width) => {
+  const step = 2 * Math.PI / count, gap = Math.min(0.088, step * 0.16);
+  const start = index * step + gap / 2, end = (index + 1) * step - gap / 2;
+  const point = angle => `${(50 + 46 * Math.sin(angle)).toFixed(4)} ${(50 - 46 * Math.cos(angle)).toFixed(4)}`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path d="M ${point(start)} A 46 46 0 0 1 ${point(end)}" fill="none" stroke="white" stroke-width="${width}"/></svg>`;
+};
 const day = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const compact = (n) => n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(n >= 1e4 ? 0 : 1)}k` : String(n);
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -108,6 +140,8 @@ export default class Jarvis extends View {
   init(_props, cx) {
     this.view = props()?.view === "full" ? "full" : "hud";
     this.voice = this.view === "hud";
+    this.lastStatus = null;
+    this.speech = Promise.resolve();
     this.data = null;
     this.loading = false;
     this.cpuUsage = null;
@@ -115,8 +149,6 @@ export default class Jarvis extends View {
     this.cpuSampling = false;
     this.error = null;
     this.width = 380;
-    this.lastStatus = null;
-    this.speech = Promise.resolve();
     this.roots = {};        // space folder -> canonical repo root ("" when not a repo)
     this.tools = null;      // installed coding agents
     this.picker = null;     // { key, root } of the ticket whose agent picker is open
@@ -400,7 +432,11 @@ export default class Jarvis extends View {
   speak(cx, text) {
     if (!this.voice || this.prefs().muted || !text) return;
     const line = text.replace(/[`*_#]/g, "");
-    this.speech = this.speech.then(() => exec("/bin/sh", ["-c", 'exec "$HOME/.local/bin/ksay" --model-dir "$HOME/.local/share/ksay-ultron" -v "$2" "$1"', "ksay", line, VOICE], { timeout: 120000 }).catch(() => null));
+    this.speech = this.speech.then(async () => {
+      const script = `${appHome()}/mods/${MOD}/ultron-voice.py`;
+      const result = await exec("uv", ["run", "--offline", "--no-project", "--script", script, "--", line], { timeout: 120000 });
+      if (result.code !== 0) console.log("Doom speech failed:", result.stderr.trim());
+    }).catch(err => console.log("Doom speech failed:", String(err)));
     cx.spawn(async () => { await this.speech; });
   }
 
@@ -408,21 +444,14 @@ export default class Jarvis extends View {
     const now = agents();
     const first = this.lastStatus === null;
     const prev = this.lastStatus || {};
-    const finished = [], blocked = [];
+    const blocked = [];
     this.lastStatus = {};
     for (const a of now) {
       this.lastStatus[a.address] = a.status;
-      if (first) continue;
       const was = prev[a.address];
-      if (was && was !== a.status) {
-        if (a.status === "blocked") blocked.push(a.space_name);
-        else if (a.status === "done" && was === "working") finished.push(a.space_name);
-      }
+      if (!first && was !== "blocked" && a.status === "blocked") blocked.push(a.space_name);
     }
-    const parts = [];
-    if (blocked.length) parts.push(`${listNames(blocked)} ${blocked.length === 1 ? "needs" : "need"} your input`);
-    if (finished.length) parts.push(`${listNames(finished)} ${finished.length === 1 ? "has" : "have"} finished`);
-    if (parts.length) this.speak(cx, `Sir, ${parts.join(", and ")}.`);
+    if (blocked.length) this.speak(cx, `${listNames(blocked)} ${blocked.length === 1 ? "needs" : "need"} your input.`);
   }
 
   // ---------- data ----------
@@ -465,7 +494,6 @@ export default class Jarvis extends View {
 
   stats(d = this.data, scoped = true) {
     const as = agents();
-    const issues = this.issues(d, scoped);
     const mine = this.prs("mine", d, scoped);
     return {
       agentsTotal: as.length,
@@ -473,14 +501,7 @@ export default class Jarvis extends View {
       blocked: as.filter((a) => a.status === "blocked").length,
       done: as.filter((a) => a.status === "done").length,
       idle: as.filter((a) => a.status === "idle").length,
-      ticketsOpen: issues.filter((i) => i.cat !== "done").length,
-      ticketsActive: issues.filter((i) => i.cat === "indeterminate").length,
-      ticketsDone: issues.filter((i) => i.cat === "done").length,
-      prsOpen: mine.length,
-      prsApproved: mine.filter((p) => p.review === "APPROVED").length,
       prsFailing: mine.filter((p) => p.ci === "FAILURE").length,
-      reviews: this.prs("reviews", d, scoped).length,
-      topRepo: d?.activity?.projects?.[0]?.name || null,
     };
   }
 
@@ -490,7 +511,8 @@ export default class Jarvis extends View {
   }
 
   section(id, title, right, body) {
-    return v_flex().id(id).gap(8).p(12).rounded(8).bg(C.panel).border(1).border_color(C.line)
+    return v_flex().id(id).gap(8).p(12).rounded(C.flat ? 0 : 8).bg(C.panel)
+      .when(C.flat, el => el.border_t(1)).when(!C.flat, el => el.border(1)).border_color(C.line)
       .child(h_flex().items_center().gap(6)
         .child(div().w(3).h(10).rounded(1).bg(C.cyan))
         .child(div().flex_1().text_size(10).font_family(HEAD).font_weight(600).text_color(C.cyan).child(title.toUpperCase()))
@@ -500,7 +522,7 @@ export default class Jarvis extends View {
 
   iconButton(id, icon, tip, action, active = false) {
     return div().id(id).size(26).flex().items_center().justify_center().rounded(6).cursor_pointer()
-      .border(1).border_color(active ? C.cyanDim : C.line).bg(active ? C.sel : "#00000000").text_color(active ? C.cyan : C.muted)
+      .border(C.flat ? 0 : 1).border_color(active ? C.cyanDim : C.line).bg(active ? C.sel : "#00000000").text_color(active ? C.cyan : C.muted)
       .hover((s) => s.text_color(C.cyan).border_color(C.cyanDim))
       .tooltip(tip).on_mouse_down("left", stop)
       .on_click((e, cx) => { cx.stop_propagation(); action(e, cx); })
@@ -515,42 +537,70 @@ export default class Jarvis extends View {
     return globalThis.window.paint_path(path.build(), color).absolute().top(0).left(0).size(size);
   }
 
-  track(size, r, width) {
-    return globalThis.window.paint_path(circlePath(size, r, width).build(), C.line).absolute().top(0).left(0).size(size);
+  reactorSegments(size, cx) {
+    const rings = reactorRings(spaces(), agents());
+    const spacing = Math.min(size * 0.07, size * 0.19 / Math.max(1, rings.length - 1));
+    const width = Math.min(6, spacing * 0.55);
+    const t = theme(), colors = { working: t.working, blocked: t.blocked, done: status("done") + "99", idle: C.dim + "99" };
+    const missing = new Map(), pending = new Set();
+    const layers = rings.flatMap(({ id, tabs }, ring) => {
+      const radius = size * 0.40 - ring * spacing;
+      if (tabs.length === 1) return [this.arc(size, radius, 1, colors[tabs[0]], width)];
+      const diameter = 100 * radius / 46, offset = (size - diameter) / 2;
+      const stroke = Math.max(0.1, Math.floor(1000 * width / diameter) / 10);
+      const period = 40000 - Math.min(ring, 4) * 6000 + Math.max(0, ring - 4) * 1000;
+      return tabs.flatMap((state, i) => {
+        const name = `${tabs.length}-${i}-${stroke}.svg`;
+        const job = reactorAssets.get(name);
+        if (job === true) return [svg(`${reactorCache}/${name}`).id(`reactor-${id}-${i}`)
+          .absolute().left(offset).top(offset).size(diameter).text_color(colors[state]).spin(period)];
+        if (job) pending.add(job);
+        else if (job !== false) missing.set(name, reactorSegmentSvg(tabs.length, i, stroke));
+        return [];
+      });
+    });
+    if (!checking() && (missing.size || pending.size)) {
+      if (missing.size) {
+        // Native spin needs an SVG file. Cache only geometry, never agent or space data.
+        const dir = `${appHome()}/${reactorCache}`;
+        const ready = mkdir(dir, { recursive: true });
+        for (const [name, source] of missing) {
+          const job = ready.then(() => writeFile(`${dir}/${name}`, source)).then(
+            () => reactorAssets.set(name, true),
+            err => { reactorAssets.set(name, false); console.warn("Could not load reactor segment:", String(err)); },
+          );
+          reactorAssets.set(name, job);
+          pending.add(job);
+        }
+      }
+      const first = pending.values().next().value;
+      if (missing.size || this.reactorPending !== first) {
+        this.reactorPending = first;
+        cx.spawn(async cx => { await Promise.all(pending); cx.notify(); });
+      }
+    }
+    return layers;
   }
 
-  reactor(size, s) {
-    const rings = [
-      { r: size * 0.40, f: s.agentsTotal ? s.working / s.agentsTotal : 0, color: C.cyan },
-      { r: size * 0.33, f: s.ticketsOpen ? s.ticketsActive / s.ticketsOpen : 0, color: C.gold },
-      { r: size * 0.26, f: s.prsOpen ? s.prsApproved / s.prsOpen : 0, color: C.green },
-    ];
+  reactor(size, s, cx) {
     const alert = s.blocked > 0;
     const glow = alert ? C.red : C.cyan;
-    let el = div().relative().size(size).flex_none()
+    const el = div().relative().size(size).flex_none()
       .child(svg(asset("ring-ticks")).absolute().top(0).left(0).size(size).text_color(C.line2).spin(60000))
       .child(div().absolute().top(size * 0.04).left(size * 0.04)
         .child(svg(asset("ring-dash")).size(size * 0.92).text_color(alert ? C.ringAlert : C.ring).spin(24000)))
       .child(div().absolute().top(size * 0.06).left(size * 0.06)
-        .child(svg(asset("ring-arcs")).size(size * 0.88).text_color(glow).opacity(0.55).spin(7000)));
-    for (const ring of rings) {
-      el = el.child(this.track(size, ring.r, 5));
-      const a = this.arc(size, ring.r, ring.f, ring.color, 5);
-      if (a) el = el.child(a);
-    }
+        .child(svg(asset("ring-arcs")).size(size * 0.88).text_color(glow).opacity(0.55).spin(7000)))
+      .children(this.reactorSegments(size, cx));
     const coreSize = size * 0.34;
     return el
       .child(div().absolute().top((size - coreSize) / 2).left((size - coreSize) / 2).w(coreSize).h(coreSize).rounded_full()
-        .bg(alert ? C.coreAlert : C.core).loop("opacity", { from: 0.45, to: 1, period: alert ? 900 : 2600 }))
-      .child(v_flex().absolute().top(0).left(0).size(size).items_center().justify_center()
-        .child(div().text_size(size * 0.17).font_family(HEAD).font_weight(700).text_color(alert ? C.red : C.text).child(String(alert ? s.blocked : s.working)))
-        .child(div().text_size(Math.max(7, size * 0.045)).font_family(HEAD).text_color(alert ? C.red : C.muted).child(alert ? "NEED YOU" : "ACTIVE")));
+        .bg(alert ? C.coreAlert : C.core).loop("opacity", { from: 0.45, to: 1, period: alert ? 900 : 2600 }));
   }
 
-  statLine(id, color, label, value, sub, action) {
-    let el = h_flex().id(id).flex_1().min_w(0).items_center().gap(8).px(8).py(6).rounded(6).border(1).border_color(C.line).bg(C.panel2);
-    if (action) el = el.cursor_pointer().hover((s) => s.border_color(color)).on_click(action);
-    return el
+  statLine(id, color, label, value, sub) {
+    return h_flex().id(id).flex_1().min_w(0).items_center().gap(8).px(8).py(6)
+      .rounded(C.flat ? 0 : 6).border(C.flat ? 0 : 1).border_color(C.line).bg(C.flat ? C.panel : C.panel2)
       .child(div().size(7).rounded_full().bg(color).flex_none())
       .child(v_flex().flex_1().min_w(0)
         .child(div().text_size(9).font_family(HEAD).text_color(C.muted).whitespace_nowrap().truncate().child(label.toUpperCase()))
@@ -558,33 +608,29 @@ export default class Jarvis extends View {
       .child(div().flex_none().text_size(18).font_family(HEAD).font_weight(600).text_color(color).child(String(value)));
   }
 
-  core(s, wide) {
-    const lines = [
-      this.statLine("st-agents", s.blocked ? C.red : C.cyan, "Agents", s.working, s.agentsTotal ? `${s.agentsTotal} online · ${s.blocked} blocked` : "none online"),
-      this.statLine("st-jira", C.gold, "Tickets", s.ticketsOpen, `${s.ticketsActive} in progress`, () => run("mission-control-tabs.source-jira")),
-      this.statLine("st-prs", C.green, "My PRs", s.prsOpen, `${s.prsApproved} approved · ${s.prsFailing} failing`),
-      this.statLine("st-reviews", C.violet, "Reviews", s.reviews, "waiting on you"),
-    ];
-    const box = (el) => el.id("core").gap(12).p(12).rounded(8).bg(C.panel).border(1).border_color(C.line);
+  core(s, wide, cx) {
+    const states = [["working", "In progress"], ["blocked", "Needs input"], ["done", "Finished"], ["idle", "Ready"]];
+    const lines = states.map(([key, sub]) => this.statLine(`st-${key}`, status(key), key, s[key], sub));
+    const total = Math.max(1, s.agentsTotal);
+    const bar = h_flex().h(6).flex_1().min_w(0).rounded(3).overflow_hidden().bg(C.line)
+      .children(states.filter(([key]) => s[key] > 0).map(([key]) =>
+        div().h_full().w(`${s[key] / total * 100}%`).bg(status(key)).transition("width", 600)));
+    const summary = v_flex().w_full().min_w(0).gap(6)
+      .child(h_flex().w_full().items_center().gap(8).child(bar)
+        .child(div().flex_none().text_size(10).font_family(MONO).text_color(C.muted).child(`${s.agentsTotal} online`)));
+    const box = (el) => el.id("core").gap(12).p(12).rounded(C.flat ? 0 : 8).bg(C.panel).border(C.flat ? 0 : 1).border_color(C.line);
     if (wide || this.width >= 470) {
-      return box(h_flex().items_center()).child(this.reactor(wide ? 230 : 170, s))
-        .child(v_flex().flex_1().min_w(0).gap(6).children(lines));
+      return box(h_flex().items_center()).child(this.reactor(wide ? 230 : 170, s, cx))
+        .child(summary.flex_1().children(lines));
     }
-    return box(v_flex().items_center()).child(this.reactor(Math.min(200, Math.max(150, this.width - 120)), s))
-      .child(v_flex().w_full().gap(6)
+    return box(v_flex().items_center()).child(this.reactor(Math.min(200, Math.max(150, this.width - 120)), s, cx))
+      .child(summary
         .child(h_flex().w_full().gap(6).child(lines[0]).child(lines[1]))
         .child(h_flex().w_full().gap(6).child(lines[2]).child(lines[3])));
   }
 
-  agentsSection(s) {
+  agentsSection() {
     const list = agents().slice().sort((a, b) => rank(a.status) - rank(b.status) || b.seq - a.seq);
-    const total = Math.max(1, s.agentsTotal);
-    const seg = (k, n) => n ? div().h_full().w(`${(n / total) * 100}%`).bg(status(k)).transition("width", 600) : null;
-    const bar = h_flex().h(6).w_full().rounded(3).overflow_hidden().bg(C.line)
-      .children([seg("blocked", s.blocked), seg("working", s.working), seg("done", s.done), seg("idle", s.idle)].filter(Boolean));
-    const legend = h_flex().gap(10).flex_wrap().children(["working", "blocked", "done", "idle"].map((k) =>
-      h_flex().gap(4).items_center().child(div().size(6).rounded_full().bg(status(k)))
-        .child(div().text_size(10).font_family(MONO).text_color(C.muted).child(`${k} ${s[k]}`))));
     const rows = list.slice(0, 8).map((a) => h_flex().id(`ag-${a.address}`).gap(8).items_center().px(6).py(4).rounded(5).cursor_pointer()
       .hover((st) => st.bg(C.panel2))
       .on_click(() => run("agent.focus", { terminal: a.address }))
@@ -601,8 +647,8 @@ export default class Jarvis extends View {
         cx.notify();
       })
       .child(collapsed ? "SHOW AGENTS" : "HIDE AGENTS");
-    return this.section("sec-agents", "Agents", `${s.agentsTotal} online`,
-      v_flex().gap(8).child(bar).child(legend).child(toggle)
+    return this.section("sec-agents", "Agents", null,
+      v_flex().gap(8).child(toggle)
         .when(!collapsed, (el) => el.children(rows.length ? rows : [this.empty("No agents online")])));
   }
 
@@ -615,7 +661,7 @@ export default class Jarvis extends View {
     return h_flex().flex_1().min_w(0).items_center().gap(8)
       .child(div().relative().size(size).flex_none()
         .child(svg(asset("ring-ticks")).absolute().top(0).left(0).size(size).text_color(C.line2))
-        .child(this.track(size, radius, 4))
+        .child(this.arc(size, radius, 1, C.line, 4))
         .when(left > 0.1, (el) => el.child(this.arc(size, radius, left / 100, color, 4)))
         .child(v_flex().absolute().top(0).left(0).size(size).items_center().justify_center()
           .child(div().text_size(14).font_family(HEAD).font_weight(700).text_color(color).child(`${Math.round(left)}%`))
@@ -886,10 +932,8 @@ export default class Jarvis extends View {
     return v_flex().gap(6).px(14).pt(12).pb(8)
       .child(h_flex().items_center().gap(8)
         .child(div().size(8).rounded_full().bg(alert ? C.red : C.cyan).loop("opacity", { from: 0.25, to: 1, period: 1400 }))
-        .child(div().text_size(15).font_family(HEAD).font_weight(800).text_color(C.text).child("I, am, Doom"))
-        .child(div().flex_1())
+        .child(div().flex_1().min_w(0).text_size(11).font_family(HEAD).font_weight(700).text_color(status[1]).truncate().tooltip(status[0]).child(status[0].toUpperCase()))
         .when(this.loading, (el) => el.child(div().text_size(11).font_family(MONO).text_color(C.cyan).frames(["◐", "◓", "◑", "◒"], 120)))
-        .child(this.swatches())
         .child(this.iconButton("jv-mute", prefs.muted ? "icon-mute" : "icon-volume", prefs.muted ? "Voice off: click to unmute" : "Voice on: click to mute",
           () => this.setPrefs({ muted: !prefs.muted }), !prefs.muted))
         .child(this.iconButton("jv-refresh", "icon-refresh", "Rescan now", (_e, cx) => this.refresh(cx)))
@@ -897,29 +941,9 @@ export default class Jarvis extends View {
           ? this.iconButton("jv-close", "icon-close", "Close", () => closeOverlay(props().overlay))
           : this.iconButton("jv-expand", "icon-expand", "Full dashboard", () =>
               openOverlay({ mod: MOD, props: { view: "full" }, kind: "dialog", width: 0.94, height: 0.92 }))))
-      .child(h_flex().items_center().gap(8)
-        .child(div().text_size(9).font_family(HEAD).text_color(status[1]).truncate().flex_1().child(status[0].toUpperCase()))
+      .child(h_flex().justify_end()
         .child(div().text_size(10).font_family(MONO).font_weight(700).text_color(C.muted)
           .child(`${DAYS[now.getDay()]} ${String(now.getDate()).padStart(2, "0")} ${MONTHS[now.getMonth()]} · ${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`)));
-  }
-
-  scopeBar() {
-    const sc = this.scope();
-    const icons = (shared(ICONS) || {}).icons || {};
-    const logo = sc.root && icons[sc.root];
-    const tab = (id, active, child, action) => h_flex().id(id).gap(5).items_center().px(8).h(22).rounded(5).cursor_pointer().min_w(0)
-      .border(1).border_color(active ? C.cyan : C.line).bg(active ? C.sel : "#00000000")
-      .hover((st) => st.border_color(C.cyanDim)).on_mouse_down("left", stop)
-      .on_click((e, cx) => { cx.stop_propagation(); action(e, cx); }).child(child);
-    const tags = sc.binding ? [sc.binding.jira?.project, sc.binding.github && repoName(sc.binding.github.repo)].filter(Boolean).join(" · ") : sc.root === null ? "…" : "unlinked";
-    return h_flex().px(14).pb(8).gap(6).items_center()
-      .child(tab("scope-space", !sc.all, h_flex().gap(5).items_center().min_w(0)
-        .when(!!logo, (el) => el.child(image(logo).size(12).rounded(2).flex_none()))
-        .child(div().text_size(9).font_family(HEAD).text_color(!sc.all ? C.cyan : C.muted).truncate().child((sc.space?.name || "Session").toUpperCase()))
-        .child(div().text_size(9).font_family(MONO).text_color(C.dim).flex_none().child(tags)),
-        () => this.setPrefs({ scope: "space" })))
-      .child(tab("scope-all", sc.all, div().text_size(9).font_family(HEAD).text_color(sc.all ? C.cyan : C.muted).child("ALL"),
-        () => this.setPrefs({ scope: "all" })));
   }
 
   setPalette(key) {
@@ -928,35 +952,27 @@ export default class Jarvis extends View {
     this.setPrefs({ palette: key });
   }
 
-  swatches() {
-    const current = this.prefs().palette in PALETTES ? this.prefs().palette : "doom";
-    return h_flex().gap(4).items_center().children(Object.entries(PALETTES).map(([key, p]) =>
-      div().id(`pal-${key}`).size(14).rounded_full().cursor_pointer().border(current === key ? 2 : 1)
-        .border_color(current === key ? C.text : C.line2).tooltip(`${p.label} · HUD only`).on_mouse_down("left", stop)
-        .on_click((_e, cx) => { cx.stop_propagation(); this.setPalette(key); })
-        .child(h_flex().size_full().rounded_full().overflow_hidden()
-          .child(div().h_full().w("50%").bg(p.cyan)).child(div().h_full().w("50%").bg(key === "mark" ? "#c4122e" : p.gold)))));
-  }
-
-  render() {
-    Object.assign(C, PALETTES[this.prefs().palette] || PALETTES.doom);
+  render(cx) {
+    const flat = shared("layout") === "mission-control-jarvis-flockbook";
+    Object.assign(C, flat ? FLOCKBOOK : PALETTES[this.prefs().palette] || PALETTES.doom, { flat });
     const s = this.stats();
     const wide = this.width >= 900, full = this.view === "full";
     const panels = wide
       ? h_flex().gap(10).items_start()
-        .child(v_flex().flex_1().gap(10).min_w(0).child(this.core(s, true)).child(this.plannerSection()).child(this.agentsSection(s)))
+        .child(v_flex().flex_1().gap(10).min_w(0).child(this.core(s, true, cx))
+          .child(this.plannerSection()).when(full, el => el.child(this.agentsSection())))
         .child(v_flex().flex_1().gap(10).min_w(0).child(this.activitySection(true))
           .when(full, (el) => el.child(this.reposSection()).child(this.jiraSection(true))))
         .when(full, (el) => el.child(v_flex().flex_1().gap(10).min_w(0).child(this.prsSection(true))))
       : v_flex().gap(10)
-        .child(this.core(s, false)).child(this.plannerSection()).child(this.agentsSection(s)).child(this.activitySection(false))
+        .child(this.core(s, false, cx)).child(this.plannerSection())
+        .when(full, el => el.child(this.agentsSection())).child(this.activitySection(false))
         .when(full, (el) => el.child(this.reposSection()).child(this.jiraSection(false)).child(this.prsSection(false)));
     const body = v_flex().gap(10).px(wide ? 12 : 10).pb(12)
       .child(panels).child(this.cpuSection());
     return v_flex().id("root").size_full().bg(C.bg).text_color(C.text)
       .on_size_change((size, cx) => { if (Math.abs(size.width - this.width) > 1) { this.width = size.width; cx.notify(); } })
       .child(this.header(s))
-      .child(this.scopeBar())
       .child(div().h(1).mx(14).mb(10).bg(C.line))
       .child(v_flex().id("scroll").flex_1().min_h(0).overflow_y_scrollbar().child(body));
   }

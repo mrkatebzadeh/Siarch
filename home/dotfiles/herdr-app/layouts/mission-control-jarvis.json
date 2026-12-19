@@ -72,7 +72,7 @@
                   },
                   "min": 32,
                   "content": {
-                    "mod": "spaces"
+                    "mod": "mission-control-space-rail"
                   }
                 },
                 {
@@ -129,7 +129,7 @@
                   },
                   "header": {
                     "content": {
-                      "mod": "pane"
+                      "mod": "mission-control-pane"
                     },
                     "height": 30,
                     "position": "top",
@@ -140,23 +140,28 @@
             },
             {
               "id": "jarvis-hud",
-              "type": "block",
-              "size": {
-                "px": 380
-              },
+              "type": "column",
+              "size": { "px": 380 },
               "min": 320,
               "max": 900,
               "radius": 10,
-              "border": {
-                "width": 1,
-                "color": "#707872"
-              },
-              "content": {
-                "mod": "mission-control-jarvis",
-                "props": {
-                  "view": "hud"
+              "border": { "width": 1, "color": "#707872" },
+              "divider": { "width": 1, "color": "#00000000", "hover": "border" },
+              "children": [
+                {
+                  "id": "jarvis-dashboard",
+                  "type": "block",
+                  "size": { "px": 380 },
+                  "min": 160,
+                  "content": { "mod": "mission-control-jarvis", "props": { "view": "hud" } }
+                },
+                {
+                  "id": "skillshare-panel",
+                  "type": "block",
+                  "min": 140,
+                  "content": { "mod": "skillshare", "props": { "embedded": true } }
                 }
-              }
+              ]
             },
             {
               "id": "mc-work-panel",

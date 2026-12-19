@@ -1,0 +1,270 @@
+{
+  "id": "root",
+  "cloned_from": {
+    "name": "mission-control-jarvis",
+    "version": "0.1.21"
+  },
+  "type": "column",
+  "children": [
+    {
+      "id": "mc-topbar",
+      "type": "block",
+      "content": {
+        "mod": "mission-control-tabs",
+        "props": {
+          "view": "topbar",
+          "swapTo": "mission-control",
+          "panel": true
+        }
+      },
+      "size": {
+        "px": 42
+      },
+      "background": "chrome",
+      "window_drag": true
+    },
+    {
+      "id": "mc-body",
+      "type": "row",
+      "children": [
+        {
+          "id": "sidebar",
+          "type": "column",
+          "children": [
+            {
+              "id": "mc-rail-lists",
+              "type": "column",
+              "children": [
+                {
+                  "id": "mc-spaces",
+                  "type": "block",
+                  "content": {
+                    "mod": "mission-control-space-rail"
+                  },
+                  "size": {
+                    "weight": 1
+                  },
+                  "min": 32
+                },
+                {
+                  "id": "mc-agents",
+                  "type": "block",
+                  "content": {
+                    "mod": "agents"
+                  },
+                  "size": {
+                    "weight": 1
+                  },
+                  "min": 32
+                }
+              ],
+              "divider": {
+                "width": 1,
+                "color": "border"
+              }
+            },
+            {
+              "id": "mc-rail-footer",
+              "type": "block",
+              "content": {
+                "mod": "workspace-chrome",
+                "props": {
+                  "footer": true
+                }
+              },
+              "size": {
+                "px": 69
+              }
+            }
+          ],
+          "size": {
+            "px": 220
+          },
+          "min": 200,
+          "max": 480,
+          "background": "chrome",
+          "resizable": false
+        },
+        {
+          "id": "mc-main",
+          "type": "row",
+          "children": [
+            {
+              "id": "mc-terminals",
+              "type": "block",
+              "content": {
+                "tab": "active",
+                "pane": {
+                  "header": {
+                    "content": {
+                      "mod": "mission-control-pane"
+                    },
+                    "reveal": "always",
+                    "height": 30,
+                    "position": "top"
+                  },
+                  "background": "background",
+                  "radius": 0,
+                  "gap": 8,
+                  "lone": true
+                }
+              }
+            },
+            {
+              "id": "jarvis-hud",
+              "type": "column",
+              "size": { "px": 380 },
+              "min": 320,
+              "max": 900,
+              "radius": 0,
+              "divider": { "width": 1, "color": "#00000000", "hover": "border" },
+              "children": [
+                {
+                  "id": "jarvis-dashboard",
+                  "type": "block",
+                  "size": { "px": 380 },
+                  "min": 160,
+                  "content": { "mod": "mission-control-jarvis", "props": { "view": "hud" } }
+                },
+                {
+                  "id": "skillshare-panel",
+                  "type": "block",
+                  "min": 140,
+                  "content": { "mod": "skillshare", "props": { "embedded": true, "flat": true } }
+                }
+              ]
+            },
+            {
+              "id": "mc-work-panel",
+              "type": "column",
+              "children": [
+                {
+                  "id": "mc-navigation",
+                  "type": "block",
+                  "content": {
+                    "mod": "mission-control-tabs",
+                    "props": {
+                      "view": "navigation"
+                    }
+                  },
+                  "size": {
+                    "px": 34
+                  }
+                },
+                {
+                  "id": "mc-work-stack",
+                  "type": "stack",
+                  "children": [
+                    {
+                      "id": "jira",
+                      "type": "block",
+                      "content": {
+                        "mod": "mission-control-jira",
+                        "props": {
+                          "view": "panel",
+                          "hideHeader": true
+                        }
+                      }
+                    },
+                    {
+                      "id": "github",
+                      "type": "block",
+                      "content": {
+                        "mod": "mission-control-github",
+                        "props": {
+                          "view": "issues",
+                          "hideHeader": true
+                        }
+                      }
+                    },
+                    {
+                      "id": "pulls",
+                      "type": "block",
+                      "content": {
+                        "mod": "mission-control-github",
+                        "props": {
+                          "view": "pulls",
+                          "hideHeader": true
+                        }
+                      }
+                    },
+                    {
+                      "id": "gitlab",
+                      "type": "block",
+                      "content": {
+                        "mod": "mission-control-gitlab",
+                        "props": {
+                          "view": "issues",
+                          "hideHeader": true
+                        }
+                      }
+                    },
+                    {
+                      "id": "merges",
+                      "type": "block",
+                      "content": {
+                        "mod": "mission-control-gitlab",
+                        "props": {
+                          "view": "merges",
+                          "hideHeader": true
+                        }
+                      }
+                    },
+                    {
+                      "id": "sessions",
+                      "type": "block",
+                      "content": {
+                        "mod": "mission-control-sessions",
+                        "props": {
+                          "hideHeader": true
+                        }
+                      }
+                    },
+                    {
+                      "id": "control-panel",
+                      "type": "block",
+                      "content": {
+                        "mod": "mission-control-control-panel",
+                        "props": {
+                          "hideHeader": true
+                        }
+                      }
+                    }
+                  ],
+                  "active": "jira"
+                }
+              ],
+              "size": {
+                "px": 360
+              },
+              "min": 280,
+              "max": 900,
+              "hidden": true,
+              "resizable": false
+            }
+          ],
+          "padding": 8,
+          "gap": 8
+        }
+      ],
+      "divider": {
+        "width": 1,
+        "color": "#00000000",
+        "hover": "border"
+      }
+    }
+  ],
+  "title": "Doom · Flockbook",
+  "background": "chrome",
+  "theme": "mission-control-jarvis-flockbook",
+  "terminal_padding": [
+    14,
+    12
+  ],
+  "titlebar": "none",
+  "traffic_lights": [
+    12,
+    14
+  ],
+  "preview": "layouts/mission-control-jarvis-flockbook.svg"
+}
